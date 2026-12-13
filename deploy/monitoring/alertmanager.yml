@@ -1,0 +1,17 @@
+global:
+  resolve_timeout: 5m
+
+route:
+  receiver: perfpilot-webhook
+  group_by: ["alertname", "instance"]
+  group_wait: 10s
+  group_interval: 1m
+  repeat_interval: 1h
+
+receivers:
+  - name: perfpilot-webhook
+    webhook_configs:
+      # 平台后端同时接入 perfpilot-target 网络，可直接用容器名回调
+      - url: http://perfpilot-backend:8000/api/alerts/alertmanager
+        send_resolved: true
+        max_alerts: 0

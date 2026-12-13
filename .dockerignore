@@ -1,0 +1,10 @@
+.git
+.screenshots
+.env
+**/.idea
+**/.vscode
+**/*.log
+target/mall-tiny/.git
+target/mall-tiny/target
+reports
+data

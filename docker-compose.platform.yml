@@ -1,0 +1,90 @@
+name: perfpilot-platform
+
+services:
+  platform-postgres:
+    image: postgres:16
+    container_name: perfpilot-platform-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: perfpilot
+      POSTGRES_USER: perfpilot
+      POSTGRES_PASSWORD: ${PLATFORM_DB_PASSWORD:-perfpilot}
+      TZ: Asia/Shanghai
+    ports:
+      - "${PLATFORM_DB_PORT:-15432}:5432"
+    volumes:
+      - platform-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U perfpilot -d perfpilot"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+    networks:
+      - platform
+
+  platform-backend:
+    # 源码打包进镜像：本机 Docker 无法把 F: 盘目录挂进容器（挂载后为空目录）
+    build:
+      context: ./backend
+    image: perfpilot/backend:0.2.0
+    container_name: perfpilot-backend
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql+psycopg://perfpilot:${PLATFORM_DB_PASSWORD:-perfpilot}@platform-postgres:5432/perfpilot
+      VICTORIAMETRICS_URL: http://victoriametrics:8428
+      LOG_LEVEL: INFO
+      JMETER_IMAGE: perfpilot/jmeter:5.6.3
+      TARGET_NETWORK: perfpilot-target
+      DATA_DIR: /data
+      DATA_VOLUME: perfpilot-platform-data
+      FEISHU_WEBHOOK: ${FEISHU_WEBHOOK:-}
+      FEISHU_SECRET: ${FEISHU_SECRET:-}
+      REPORT_BASE_URL: ${REPORT_BASE_URL:-http://localhost:8090}
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      DEEPSEEK_BASE_URL: ${DEEPSEEK_BASE_URL:-https://api.deepseek.com}
+      DEEPSEEK_MODEL: ${DEEPSEEK_MODEL:-deepseek-chat}
+      DEEPSEEK_TIMEOUT_SECONDS: ${DEEPSEEK_TIMEOUT_SECONDS:-45}
+      DEEPSEEK_MAX_RETRIES: ${DEEPSEEK_MAX_RETRIES:-1}
+      AI_MAX_STEPS: ${AI_MAX_STEPS:-6}
+      AI_MAX_TOKENS: ${AI_MAX_TOKENS:-1600}
+      AI_TOTAL_TIMEOUT_SECONDS: ${AI_TOTAL_TIMEOUT_SECONDS:-120}
+      TZ: Asia/Shanghai
+    ports:
+      - "${PLATFORM_API_PORT:-8000}:8000"
+    volumes:
+      # 通过 Docker Socket 启动 JMeter Runner 容器
+      - /var/run/docker.sock:/var/run/docker.sock
+      # 与 Runner 共享的 JMX / JTL / 日志目录
+      - platform-data:/data
+    depends_on:
+      platform-postgres:
+        condition: service_healthy
+    networks:
+      - platform
+      - target
+
+  platform-frontend:
+    build:
+      context: ./frontend
+    image: perfpilot/frontend:0.2.0
+    container_name: perfpilot-frontend
+    restart: unless-stopped
+    ports:
+      - "${PLATFORM_WEB_PORT:-8090}:80"
+    depends_on:
+      - platform-backend
+    networks:
+      - platform
+
+networks:
+  platform:
+    name: perfpilot-platform
+  target:
+    external: true
+    name: perfpilot-target
+
+volumes:
+  platform-postgres-data:
+  platform-data:
+    name: perfpilot-platform-data

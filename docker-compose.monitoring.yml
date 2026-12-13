@@ -1,0 +1,128 @@
+name: perfpilot-monitoring
+
+services:
+  victoriametrics:
+    image: victoriametrics/victoria-metrics:v1.102.0
+    container_name: perfpilot-victoriametrics
+    restart: unless-stopped
+    command:
+      - -retentionPeriod=30d
+      - -httpListenAddr=:8428
+      - -selfScrapeInterval=10s
+    ports:
+      - "8428:8428"
+    volumes:
+      - vm-data:/victoria-metrics-data
+    networks:
+      - perfpilot
+
+  prometheus:
+    build:
+      context: .
+      dockerfile: deploy/monitoring/prometheus.Dockerfile
+    image: perfpilot/prometheus:2.53.0
+    container_name: perfpilot-prometheus
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=6h
+      - --web.enable-lifecycle
+    ports:
+      - "9090:9090"
+    volumes:
+      - prom-data:/prometheus
+    depends_on:
+      - victoriametrics
+      - alertmanager
+    networks:
+      - perfpilot
+
+  alertmanager:
+    build:
+      context: .
+      dockerfile: deploy/monitoring/alertmanager.Dockerfile
+    image: perfpilot/alertmanager:0.27.0
+    container_name: perfpilot-alertmanager
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/alertmanager/alertmanager.yml
+      - --storage.path=/alertmanager
+    ports:
+      - "9093:9093"
+    volumes:
+      - alertmanager-data:/alertmanager
+    networks:
+      - perfpilot
+
+  node-exporter:
+    image: prom/node-exporter:v1.8.1
+    container_name: perfpilot-node-exporter
+    restart: unless-stopped
+    command:
+      - --path.rootfs=/host
+    pid: host
+    volumes:
+      - /:/host:ro
+    ports:
+      - "9100:9100"
+    networks:
+      - perfpilot
+
+  mysqld-exporter:
+    image: prom/mysqld-exporter:v0.15.1
+    container_name: perfpilot-mysqld-exporter
+    restart: unless-stopped
+    command:
+      - --mysqld.address=mysql:3306
+      - --mysqld.username=exporter
+      # MySQL 8.4 移除了 SHOW SLAVE STATUS，靶场也不是从库，直接关闭该采集器
+      - --no-collect.slave_status
+    environment:
+      MYSQLD_EXPORTER_PASSWORD: exporter_pass
+    ports:
+      - "9104:9104"
+    networks:
+      - perfpilot
+
+  redis-exporter:
+    image: oliver006/redis_exporter:v1.62.0
+    container_name: perfpilot-redis-exporter
+    restart: unless-stopped
+    environment:
+      REDIS_ADDR: "redis://redis:6379"
+    ports:
+      - "9121:9121"
+    networks:
+      - perfpilot
+
+  grafana:
+    build:
+      context: .
+      dockerfile: deploy/monitoring/grafana.Dockerfile
+    image: perfpilot/grafana:11.1.0
+    container_name: perfpilot-grafana
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/dashboards/perfpilot-overview.json
+    ports:
+      - "3000:3000"
+    volumes:
+      - grafana-data:/var/lib/grafana
+    depends_on:
+      - victoriametrics
+    networks:
+      - perfpilot
+
+networks:
+  perfpilot:
+    external: true
+    name: perfpilot-target
+
+volumes:
+  vm-data:
+  prom-data:
+  grafana-data:
+  alertmanager-data:

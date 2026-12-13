@@ -1,0 +1,33 @@
+# 本地配置与密钥
+.env
+*.local
+
+# 第三方靶场源码，由 scripts/prepare-target.ps1 获取
+/target/
+
+# 构建与运行产物
+target/
+*.log
+reports/*.jtl
+reports/*.html
+reports/*.json
+data/
+
+# Python
+__pycache__/
+.pytest_cache/
+.venv/
+
+# 前端
+node_modules/
+dist/
+
+# IDE 与系统
+.idea/
+.vscode/
+.DS_Store
+.screenshots/
+.trae/
+
+# 个人文档（公开仓库不上传，含个人简历）
+*.docx

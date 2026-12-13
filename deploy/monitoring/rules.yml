@@ -1,0 +1,38 @@
+groups:
+  - name: perfpilot-infra
+    rules:
+      - alert: InstanceDown
+        expr: up == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "抓取目标 {{ $labels.instance }} 不可用"
+          description: "{{ $labels.job }} 的实例 {{ $labels.instance }} 已连续 1 分钟抓取失败"
+
+      - alert: HighCpuUsage
+        expr: 100 - (avg by (instance) (rate(node_cpu_seconds_total{mode="idle"}[1m])) * 100) > 85
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.instance }} CPU 使用率过高"
+          description: "最近 2 分钟平均 CPU 使用率超过 85%（当前 {{ printf \"%.1f\" $value }}%）"
+
+      - alert: HighMemoryUsage
+        expr: (1 - (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)) * 100 > 90
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.instance }} 内存使用率过高"
+          description: "最近 2 分钟内存使用率超过 90%（当前 {{ printf \"%.1f\" $value }}%）"
+
+      - alert: MySQLDown
+        expr: mysql_up == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "MySQL 实例不可用"
+          description: "mysqld-exporter 报告 MySQL {{ $labels.instance }} 最近 1 分钟无法连接"

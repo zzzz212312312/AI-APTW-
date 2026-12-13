@@ -1,0 +1,79 @@
+name: perfpilot-target
+
+services:
+  mysql:
+    build:
+      context: .
+      dockerfile: deploy/target/mysql.Dockerfile
+    image: perfpilot/target-mysql:8.4
+    container_name: perfpilot-target-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${TARGET_MYSQL_ROOT_PASSWORD:-root}
+      MYSQL_DATABASE: ${TARGET_MYSQL_DATABASE:-mall_tiny}
+      TZ: Asia/Shanghai
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+    ports:
+      - "${TARGET_MYSQL_PORT:-13306}:3306"
+    volumes:
+      - target-mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -p$${MYSQL_ROOT_PASSWORD} --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+    networks:
+      - target
+
+  redis:
+    image: redis:7-alpine
+    container_name: perfpilot-target-redis
+    restart: unless-stopped
+    ports:
+      - "${TARGET_REDIS_PORT:-16379}:6379"
+    volumes:
+      - target-redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks:
+      - target
+
+  mall-tiny:
+    build:
+      context: .
+      dockerfile: deploy/target/mall-tiny.Dockerfile
+    image: perfpilot/mall-tiny:3.x
+    container_name: perfpilot-target-app
+    restart: unless-stopped
+    environment:
+      SPRING_PROFILES_ACTIVE: dev
+      SPRING_DATASOURCE_URL: "jdbc:mysql://mysql:3306/${TARGET_MYSQL_DATABASE:-mall_tiny}?useUnicode=true&characterEncoding=utf-8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true"
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: ${TARGET_MYSQL_ROOT_PASSWORD:-root}
+      SPRING_DATA_REDIS_HOST: redis
+      SPRING_DATA_REDIS_PORT: 6379
+      SERVER_PORT: 8080
+      TZ: Asia/Shanghai
+    ports:
+      - "${TARGET_APP_PORT:-8091}:8080"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - target
+
+networks:
+  target:
+    name: perfpilot-target
+
+volumes:
+  target-mysql-data:
+  target-redis-data:
